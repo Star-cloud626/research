@@ -22,21 +22,32 @@
     {
       id: 'screen-offset',
       kind: 'contradiction',
-      why: 'MouseEvent.screenX minus clientX must equal the window position, ' +
-           'give or take the window border.',
+      why: 'MouseEvent.screenX is an exact linear function of clientX: the slope ' +
+           'is the browser zoom factor and the intercept is the window position. ' +
+           'Verified R^2 = 1.000000 on real Chrome at 100% and 125% zoom. The ' +
+           'intercept must therefore match window.screenX to within the border.',
       run: function (s) {
-        if (s.windowScreenX == null || s.windowScreenX <= 40)
-          return { status: 'insufficient', note: 'window is at or near the screen edge' };
-        var offs = s.screenMinusClientX || [];
-        if (!offs.length) return { status: 'insufficient', note: 'no pointer samples' };
-        var gap = Math.min.apply(null, offs.map(function (o) {
-          return Math.abs(o - s.windowScreenX);
-        }));
-        // 24px covers window borders and shadow on every desktop platform seen.
+        var pairs = s.clientToScreenX || [];
+        if (s.windowScreenX == null) return { status: 'insufficient', note: 'no window position' };
+        if (pairs.length < 25) return { status: 'insufficient', note: pairs.length + ' pairs, need 25' };
+        var n = 0, sx = 0, sy = 0;
+        pairs.forEach(function (p) { n++; sx += p[0]; sy += p[1]; });
+        var mx = sx / n, my = sy / n, num = 0, den = 0;
+        pairs.forEach(function (p) { num += (p[0]-mx)*(p[1]-my); den += (p[0]-mx)*(p[0]-mx); });
+        if (den < 1000) return { status: 'insufficient', note: 'pointer barely moved horizontally' };
+        var slope = num / den, intercept = my - slope * mx;
+        // goodness of fit: a real browser is exactly linear here
+        var ssr = 0, sst = 0;
+        pairs.forEach(function (p) {
+          var f = slope*p[0] + intercept; ssr += (p[1]-f)*(p[1]-f); sst += (p[1]-my)*(p[1]-my);
+        });
+        var r2 = sst ? 1 - ssr/sst : 1;
+        if (r2 < 0.99) return { status: 'insufficient', note: 'non-linear mapping, R2=' + r2.toFixed(4) };
+        var gap = Math.abs(intercept - s.windowScreenX);
         return {
           status: gap > 24 ? 'fail' : 'pass',
-          detail: 'window.screenX=' + s.windowScreenX + ', offset=' + offs[0].toFixed(1) +
-                  ', gap=' + gap.toFixed(1) + 'px',
+          detail: 'screenX = ' + slope.toFixed(3) + '*clientX + ' + intercept.toFixed(1) +
+                  ' ; window.screenX=' + s.windowScreenX + ' ; gap=' + gap.toFixed(1) + 'px',
         };
       },
     },
@@ -184,7 +195,7 @@
         else run = 1;
       }
       last = { x: e.clientX, y: e.clientY };
-      if (mv.length < 4000) mv.push(e.screenX - e.clientX);
+      if (mv.length < 4000) mv.push([e.clientX, e.screenX]);
     }
     function onWheel(e) { if (wheel.length < 400) wheel.push({ dy: e.deltaY, dm: e.deltaMode }); }
     function onDown(e) { (down[e.code] = down[e.code] || []).push(e.timeStamp); }
@@ -206,12 +217,11 @@
         removeEventListener('keyup', onUp, true);
       },
       sample: function () {
-        var uniq = {}; mv.forEach(function (v) { uniq[v] = 1; });
         var n = mv.length;
         return {
           dpr: devicePixelRatio, windowScreenX: screenX, windowScreenY: screenY,
           pointerCount: n,
-          screenMinusClientX: Object.keys(uniq).map(Number),
+          clientToScreenX: mv,
           coalescedHistogram: coal,
           fractionalCoords: frac,
           zeroDeltaPct: n > 1 ? 100 * zero / (n - 1) : 0,

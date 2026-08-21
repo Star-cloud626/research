@@ -11,7 +11,7 @@ function toSample(j) {
     windowScreenX: j.env.windowScreenX,
     windowScreenY: j.env.windowScreenY,
     pointerCount: p.n,
-    screenMinusClientX: p.screenMinusClientX,
+    clientToScreenX: (p.raw || []).map(r => [r.x, r.sx]),
     coalescedHistogram: p.coalescedHistogram,
     fractionalCoords: p.fractionalCoords,
     zeroDeltaPct: p.zeroDeltaPct,
