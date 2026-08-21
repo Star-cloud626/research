@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>CloakBrowser Research — Problem 1</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 20mm 16mm; }
+  * { box-sizing: border-box; }
+  html { font-size: 10.5pt; }
+  body { font-family: "Liberation Serif", Georgia, serif; color: #16181d; line-height: 1.5; margin: 0; }
+  h1 { font-family: "Liberation Sans", Helvetica, Arial, sans-serif; font-size: 20pt; margin: 0 0 2mm; letter-spacing: -.01em; }
+  h2 { font-family: "Liberation Sans", Helvetica, Arial, sans-serif; font-size: 13pt; margin: 9mm 0 3mm;
+       padding-bottom: 1.5mm; border-bottom: 1.5px solid #16181d; page-break-after: avoid; }
+  h3 { font-family: "Liberation Sans", Helvetica, Arial, sans-serif; font-size: 11pt; margin: 6mm 0 2mm; page-break-after: avoid; }
+  p, li { orphans: 3; widows: 3; }
+  .sub { font-family: "Liberation Sans", Helvetica, Arial, sans-serif; color: #55596a; font-size: 9.5pt; margin: 0 0 6mm; }
+  .meta { font-family: "Liberation Sans", Helvetica, Arial, sans-serif; font-size: 9pt; color: #55596a;
+          border-top: 3px solid #16181d; border-bottom: 1px solid #c8ccd8; padding: 3mm 0; margin: 0 0 7mm;
+          display: flex; flex-wrap: wrap; gap: 3mm 10mm; }
+  .meta b { color: #16181d; font-weight: 600; }
+  .box { border: 1px solid #c8ccd8; border-left: 3px solid #16181d; background: #f6f7fa;
+         padding: 3.5mm 4mm; margin: 4mm 0; page-break-inside: avoid; }
+  .box p:first-child { margin-top: 0; } .box p:last-child { margin-bottom: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 4mm 0; font-size: 9pt; page-break-inside: avoid; }
+  th, td { border: 1px solid #c8ccd8; padding: 1.8mm 2.5mm; text-align: left; vertical-align: top; }
+  th { background: #eceef4; font-family: "Liberation Sans", Helvetica, Arial, sans-serif; font-weight: 600; font-size: 8.5pt; }
+  td.n { font-family: "Liberation Mono", monospace; font-size: 8.5pt; white-space: nowrap; }
+  code, kbd { font-family: "Liberation Mono", "DejaVu Sans Mono", monospace; font-size: 9pt;
+              background: #eceef4; padding: 0.3mm 1mm; border-radius: 2px; }
+  pre { font-family: "Liberation Mono", monospace; font-size: 8pt; white-space: pre-wrap; word-break: break-word; background: #f6f7fa;
+        border: 1px solid #c8ccd8; padding: 3mm; overflow-x: auto; line-height: 1.4;
+        page-break-inside: avoid; margin: 3mm 0; }
+  .verdict { font-family: "Liberation Sans", Helvetica, Arial, sans-serif; font-weight: 600; font-size: 8.5pt;
+             text-transform: uppercase; letter-spacing: .04em; }
+  .dead { color: #8a1c1c; } .live { color: #1c5c2e; } .open { color: #8a5a00; }
+  ol.tests { padding-left: 5mm; } ol.tests > li { margin-bottom: 4mm; page-break-inside: avoid; }
+  ul { padding-left: 5mm; } li { margin: 1mm 0; }
+  .foot { margin-top: 9mm; padding-top: 3mm; border-top: 1px solid #c8ccd8;
+          font-family: "Liberation Sans", Helvetica, Arial, sans-serif; font-size: 8.5pt; color: #55596a; }
+</style></head><body>
+
+<h1>CloakBrowser detection research</h1>
+<p class="sub">Problem 1 — Does the spoofed GPU identity contradict the real driver underneath?</p>
+
+<div class="meta">
+  <span><b>Prepared by</b> Taka Matsusaka</span>
+  <span><b>Date</b> 21 August 2026</span>
+  <span><b>Builds tested</b> v146.0.7680.177.5 (free) · v151.0.7922.108.2 (current)</span>
+  <span><b>Status</b> Closed — no usable leak</span>
+</div>
+
+<div class="box">
+<p><b>Summary.</b> I tested whether CloakBrowser's seed-generated GPU identity can be caught
+disagreeing with the driver-derived capability values underneath it. It cannot, on the current
+build. Three specific hypotheses were falsified with measurements rather than abandoned; one
+thread remains open pending hardware I do not have. The more useful result is strategic:
+build v151 closed almost every gap that existed in v146 in this exact area, which tells us
+this surface is actively maintained and anything found here would have poor durability across
+version bumps.</p>
+</div>
+
+<h2>1. Why I targeted this first</h2>
+
+<p>The two acceptance criteria — consistent, and no false positives — ruled out two families of
+detector before any testing began.</p>
+
+<ul>
+<li><b>Blocklists</b> (matching harvested CloakBrowser values) go stale on every release, and cannot
+demonstrate absence of false positives.</li>
+<li><b>Statistical thresholds</b> always trade false positives against false negatives at whatever
+threshold is chosen, and that threshold is a guess.</li>
+</ul>
+
+<p>That leaves <b>contradiction detection</b>: find two values that a real browser is physically
+forced to keep in agreement, and check whether they agree. A genuine browser passes for free
+because it is internally consistent, so the false-positive rate is structural rather than tuned.</p>
+
+<p>Reading the open-source wrapper identified the target. There is no <code>add_init_script</code> or
+<code>addScriptToEvaluateOnNewDocument</code> anywhere in it — the "not a JS injection" claim holds, so
+the classic stealth-plugin tells (<code>Function.prototype.toString</code>, property-descriptor
+inconsistencies) are genuinely absent. The remaining surface is the C++ binary, the launch flags,
+and the humanize layer.</p>
+
+<p>Within the binary, the documentation lists <code>--fingerprint-gpu-vendor</code> and
+<code>--fingerprint-gpu-renderer</code> as seed-generated, but lists <b>no flag</b> for WebGL limits,
+shader precision, extension lists, or WebGPU limits. That produced the hypothesis: the identity
+strings are rewritten and the driver-derived capability values are left alone.</p>
+
+<p>The README also contradicted itself. Its prose stated that the seed generates hardware
+concurrency, device memory and screen dimensions; its flag table listed those as fixed values of
+<code>8</code>, <code>8</code> and <code>1920/1080</code>. That suggested a thin spoof worth probing.</p>
+
+<h2>2. Method</h2>
+
+<p>Linux x64, headless and headed (<code>DISPLAY=:0</code>). <code>cloakbrowser</code> 0.5.8 with Playwright 1.62.
+Both the free v146 binary and the current v151 binary (obtained with a free GitHub licence), each
+Ed25519-signature verified on download.</p>
+
+<p>I wrote a probe that reads the claimed identity and the driver-derived capability
+<i>from the same GL context</i>, plus WebGPU adapter data, font presence, window geometry and canvas
+rendering invariants. A runner sweeps random <code>--fingerprint=</code> seeds and partitions every
+collected field into <b>varies across seeds</b> and <b>pinned across seeds</b>.</p>
+
+<p>The design point: if identity moves while capability stays frozen, the contradiction is provable
+from CloakBrowser alone, with no external reference corpus required.</p>
+
+<p>Controls used throughout: stock Chromium 151 on the same host; the same seed forced through three
+platform personas; and negative controls (deliberately non-existent font names, unassigned Unicode
+codepoints) to confirm each measurement method could return a negative at all.</p>
+
+<h2>3. Tests and results</h2>
+
+<ol class="tests">
+
+<li><p><b>Seed sweep, v146.</b> <i>Why:</i> establish whether identity and capability move together.
+<i>Result:</i> renderer varied per seed (RTX 3050 Ti / 5070 Ti / 4060 Ti) while limits stayed pinned at
+<code>MAX_TEXTURE_SIZE=16384</code>, <code>MAX_VERTEX_UNIFORM_VECTORS=4095</code>,
+<code>MAX_FRAGMENT_UNIFORM_VECTORS=1024</code>; cores and memory pinned at 8/8; screen pinned at
+1920×1080. <span class="verdict open">Apparent hit — carried to test 2.</span></p></li>
+
+<li><p><b>Is that actually a contradiction?</b> <i>Why:</i> the premise needed checking before the
+result could be claimed. <i>Result:</i> ANGLE normalizes limits to backend feature level, so real
+Windows machines with different NVIDIA cards genuinely report identical limits. "Renderer varies,
+limits pinned" is also what real Chrome does. <span class="verdict dead">Premise false — hypothesis
+withdrawn.</span></p></li>
+
+<li><p><b>Cross-persona test.</b> <i>Why:</i> if limits are a lookup table rather than the real driver,
+forcing different personas should expose which table is used. <i>Result:</i> limits did track the
+claimed platform (<code>MAX_TEXTURE_SIZE</code> 16384/16384/32768, <code>MAX_SAMPLES</code> 8/4/8,
+<code>MAX_UNIFORM_BLOCK_SIZE</code> 65536/16384/65536), but the extension list was byte-identical across
+all three personas — including a claimed Apple M4 running Metal.
+<span class="verdict open">Second lead opened.</span></p></li>
+
+<li><p><b>ANGLE source verification.</b> <i>Why:</i> a Direct3D11 backend exposing GL-only extensions
+would be a hard contradiction. <i>Result:</i> checked ANGLE's D3D11 capability generation directly —
+<code>polygonModeANGLE = true</code>, <code>depthClampEXT = true</code>, <code>disjointTimerQueryEXT = true</code>.
+The list is legitimate for D3D11. <span class="verdict dead">Second lead dead.</span></p></li>
+
+<li><p><b>Stock Chromium control.</b> <i>Why:</i> determine whether the values are passed through from
+the host driver or genuinely rewritten. <i>Result:</i> they are rewritten — SwiftShader's real
+8192→16384, 4096→4095, 4096→1024, 31→30, with the extension list filtered (ASTC/ETC/ETC1 removed,
+<code>EXT_disjoint_timer_query</code> added). <span class="verdict dead">Not a pass-through
+spoof.</span></p></li>
+
+<li><p><b>Version-bump test, v146 → v151.</b> <i>Why:</i> durability across releases is the criterion
+that decides whether a finding is worth building on. <i>Result:</i> decisive — see table below.</p></li>
+
+<li><p><b>WebGPU adapter limits.</b> <i>Why:</i> last remaining pinned capability value.
+<i>Result:</i> byte-identical across a GTX 750 Ti, an Intel UHD 620 and an RTX 4060 Ti. However, most
+WebGPU limits are backend-determined rather than per-GPU, so this may be correct behaviour.
+Resolving it requires real Chrome on two different physical GPUs.
+<span class="verdict open">Open — not claimed as a finding.</span></p></li>
+
+<li><p><b><code>navigator.deviceMemory</code> = 16 and 32.</b> <i>Why:</i> values above 8 appeared
+impossible. <i>Result:</i> Chromium's <code>approximated_device_memory.cc</code> sets
+<code>kMaxMemory = 32.0f</code> on desktop, 8 only on Android. The values are legal.
+<span class="verdict dead">Dead.</span></p></li>
+
+<li><p><b>Hardware-plausibility pairing.</b> <i>Why:</i> the seed may sample components independently.
+<i>Result:</i> it does — see section 4. <span class="verdict live">Usable as an aggregate
+signal.</span></p></li>
+
+</ol>
+
+<h3>Version-bump comparison (test 6)</h3>
+
+<table>
+<tr><th>Signal</th><th>v146.0.7680.177.5</th><th>v151.0.7922.108.2</th></tr>
+<tr><td><code>navigator.hardwareConcurrency</code></td><td class="n">pinned at 8</td><td class="n">varies — 8 / 12 / 16 / 32</td></tr>
+<tr><td><code>navigator.deviceMemory</code></td><td class="n">pinned at 8</td><td class="n">varies — 8 / 16 / 32</td></tr>
+<tr><td><code>screen.width</code> × <code>height</code></td><td class="n">pinned 1920×1080</td><td class="n">varies — 7 distinct</td></tr>
+<tr><td>WebGL1 limits across seeds</td><td class="n">pinned</td><td class="n">vary</td></tr>
+<tr><td>WebGL2 limits across seeds</td><td class="n">pinned</td><td class="n">vary</td></tr>
+<tr><td>Extension list across personas</td><td class="n">byte-identical</td><td class="n">differ</td></tr>
+<tr><td>WebGPU limits across personas</td><td class="n">identical</td><td class="n">differ</td></tr>
+</table>
+
+<p>The WebGPU architecture string was coherent with the claimed GPU on every sample taken:
+<code>gen-9</code>, <code>gen-12lp</code>, <code>maxwell</code>, <code>ampere</code>, <code>lovelace</code>,
+<code>metal-3</code>, <code>blackwell</code>. The README flag table listing "auto-generated: 8" is stale
+documentation, not current behaviour.</p>
+
+<h2>4. Secondary observation: independent component sampling</h2>
+
+<p>The v151 seed generator samples GPU, thread count, memory and screen resolution independently,
+so it emits hardware combinations that do not exist. From ten seeds:</p>
+
+<table>
+<tr><th>Claimed GPU</th><th>Reported threads</th><th>Real maximum for that GPU's CPUs</th></tr>
+<tr><td class="n">Intel UHD Graphics 620 (0x5917)</td><td class="n">32</td><td class="n">8 (Kaby Lake-R, 4C/8T)</td></tr>
+<tr><td class="n">Intel UHD Graphics 620 (0x5917)</td><td class="n">16</td><td class="n">8 (Kaby Lake-R, 4C/8T)</td></tr>
+<tr><td class="n">Intel UHD Graphics (0x9B41)</td><td class="n">32</td><td class="n">20 (Comet Lake, 10C/20T)</td></tr>
+</table>
+
+<p>Three of ten sessions carried an impossible CPU/GPU pairing. This is <b>not</b> a per-session
+boolean and it depends on a curated GPU-to-thread-count reference table — but that is an asset a
+detection platform can maintain, and it works as an aggregate scorer rather than a hard block.</p>
+
+<h2>5. Conclusion</h2>
+
+<p><b>No usable single-shot leak on this surface.</b> Three hypotheses were falsified with evidence
+rather than abandoned. One thread remains open pending hardware access.</p>
+
+<p>The strategic conclusion matters more than the negative result. Every gap that existed in v146 in
+this area is closed in v151. That is a strong signal that the fingerprint surface is where
+development effort is concentrated, and therefore that a finding here would likely not survive the
+next release — which is the durability criterion I would apply before recommending anything be
+built on it.</p>
+
+<p>Two process points I am carrying forward:</p>
+
+<ul>
+<li><b>The documentation does not match the binary.</b> Several hours went into a hypothesis partly
+grounded in a README table that no longer reflects behaviour. Measure first.</li>
+<li><b>Every claimed contradiction needs its premise verified against real platform behaviour</b>
+before it counts. ANGLE's limit normalization would have turned test 1 into a false claim if it had
+gone unchecked.</li>
+</ul>
+
+<h2>6. Carried forward</h2>
+
+<p>While running the same probe I found a <b>font-layer contradiction that survives v146 → v151
+unchanged</b>: the browser reports <code>Win32</code> with a Windows user-agent while exposing 5 of 56
+core Windows fonts, and renders 11 of 12 non-Latin scripts whose Windows provider fonts it reports
+as absent. That is the current live candidate and is being written up separately.</p>
+
+<p>The humanize behavioural layer remains untested.</p>
+
+<h2>Appendix — reproduction</h2>
+
+<pre>research/
+  probe/fingerprint-probe.js   identity + capability probe (single page.evaluate)
+  run_seeds.py                 seed sweep; partitions fields into varies / pinned
+  h1_v151.py                   full Problem 1 run: 10 headless, 3 headed,
+                               3 personas, 2 controls
+  runs/v151/h1.json            raw measurements behind every number in this report
+  runs/smoke/                  v146 baseline
+  runs/stock-chromium.json     stock Chromium 151 control</pre>
+
+<pre>.venv/bin/python run_seeds.py sweep --n 20 --out runs/cloak
+.venv/bin/python run_seeds.py analyze runs/cloak
+.venv/bin/python h1_v151.py</pre>
+
+<p class="foot">All figures in this report are measured, not estimated. Raw JSON for every claim is in
+<code>research/runs/</code>.</p>
+
+</body></html>
