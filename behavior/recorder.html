@@ -1,0 +1,56 @@
+<!doctype html><meta charset="utf-8"><title>recorder</title>
+<style>
+  body{font:14px system-ui;margin:0;padding:20px;height:3000px}
+  #pad{height:420px;border:2px dashed #999;margin:14px 0;display:flex;align-items:center;justify-content:center}
+  input,button{font-size:16px;padding:10px;width:340px}
+  button{width:auto;cursor:pointer}
+  #target{margin-top:1800px;padding:30px;background:#eee;border:2px solid #333}
+</style>
+<h1>input recorder</h1>
+<input id="field" type="text" placeholder="type here" autocomplete="off">
+<button id="btn">Click me</button>
+<div id="pad">mouse pad</div>
+<div id="target">scroll target</div>
+<script>
+window.__ev = [];
+const push = (o) => { if (window.__ev.length < 200000) window.__ev.push(o); };
+
+const pointerish = (e, kind) => {
+  let coal = 1, pred = 0;
+  try { if (e.getCoalescedEvents) coal = e.getCoalescedEvents().length; } catch (_) {}
+  try { if (e.getPredictedEvents) pred = e.getPredictedEvents().length; } catch (_) {}
+  push({
+    t: kind, ts: e.timeStamp, now: performance.now(),
+    x: e.clientX, y: e.clientY, sx: e.screenX, sy: e.screenY,
+    mx: e.movementX, my: e.movementY,
+    pressure: ('pressure' in e) ? e.pressure : null,
+    ptype: e.pointerType || null, pid: ('pointerId' in e) ? e.pointerId : null,
+    tiltX: ('tiltX' in e) ? e.tiltX : null, twist: ('twist' in e) ? e.twist : null,
+    w: ('width' in e) ? e.width : null, h: ('height' in e) ? e.height : null,
+    buttons: e.buttons, trusted: e.isTrusted, coal: coal, pred: pred,
+  });
+};
+
+for (const k of ['pointermove','pointerdown','pointerup'])
+  addEventListener(k, e => pointerish(e, k), true);
+for (const k of ['mousemove','mousedown','mouseup','click'])
+  addEventListener(k, e => pointerish(e, k), true);
+
+for (const k of ['keydown','keyup','keypress'])
+  addEventListener(k, e => push({
+    t: k, ts: e.timeStamp, now: performance.now(),
+    key: e.key, code: e.code, keyCode: e.keyCode, which: e.which,
+    loc: e.location, repeat: e.repeat, trusted: e.isTrusted,
+    shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey,
+  }), true);
+
+addEventListener('wheel', e => push({
+  t: 'wheel', ts: e.timeStamp, now: performance.now(),
+  dx: e.deltaX, dy: e.deltaY, dz: e.deltaZ, dmode: e.deltaMode,
+  wdx: e.wheelDeltaX, wdy: e.wheelDeltaY,
+  x: e.clientX, y: e.clientY, trusted: e.isTrusted,
+}), {capture: true, passive: true});
+
+addEventListener('scroll', () => push({t:'scroll', ts: performance.now(), y: scrollY}), true);
+addEventListener('input', e => push({t:'input', ts: performance.now(), len: e.target.value.length}), true);
+</script>
