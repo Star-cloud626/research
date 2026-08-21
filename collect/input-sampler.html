@@ -1,0 +1,261 @@
+<title>Input Sampler</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  :root{
+    --ground:#f4f6f8; --surface:#fff; --surface-2:#eef1f5;
+    --ink:#14171d; --muted:#656c7c; --line:#d7dce4;
+    --accent:#a8501f; --accent-soft:#f2e3d8;
+    --ok:#2c6349; --ok-soft:#dcebe3;
+  }
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+    --ground:#0e1116; --surface:#161b23; --surface-2:#1d232d;
+    --ink:#e4e8ef; --muted:#98a1b1; --line:#2a323d;
+    --accent:#e2905c; --accent-soft:#33231a; --ok:#6cbf95; --ok-soft:#16261f;}}
+  :root[data-theme="dark"]{
+    --ground:#0e1116; --surface:#161b23; --surface-2:#1d232d;
+    --ink:#e4e8ef; --muted:#98a1b1; --line:#2a323d;
+    --accent:#e2905c; --accent-soft:#33231a; --ok:#6cbf95; --ok-soft:#16261f;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);
+    font-family:"IBM Plex Sans",system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.6}
+  .wrap{max-width:820px;margin:0 auto;padding:48px 22px 80px;display:flex;flex-direction:column;gap:32px}
+  .eyebrow{font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:500;
+    letter-spacing:.13em;text-transform:uppercase;color:var(--accent)}
+  h1{margin:0;font-size:clamp(28px,5vw,40px);font-weight:700;letter-spacing:-.02em;line-height:1.12}
+  .lede{margin:0;max-width:62ch;color:var(--muted);font-size:16px}
+  .note{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);
+    padding:16px 18px;font-size:14px;color:var(--muted)}
+  .note b{color:var(--ink)}
+  h2{margin:0;font-family:"IBM Plex Mono",monospace;font-size:12px;font-weight:600;
+    letter-spacing:.11em;text-transform:uppercase;color:var(--muted);
+    padding-bottom:8px;border-bottom:1px solid var(--line)}
+  section{display:flex;flex-direction:column;gap:12px}
+  .task{background:var(--surface);border:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:12px}
+  .task[data-done="1"]{border-color:var(--ok);background:var(--ok-soft)}
+  .task h3{margin:0;font-size:16px;font-weight:600;display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+  .tag{font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:500;color:var(--muted)}
+  .task[data-done="1"] .tag{color:var(--ok)}
+  .task p{margin:0;font-size:14px;color:var(--muted)}
+  #pad{height:190px;border:2px dashed var(--line);display:flex;align-items:center;justify-content:center;
+    color:var(--muted);font-family:"IBM Plex Mono",monospace;font-size:13px;cursor:crosshair;user-select:none}
+  #scrollbox{height:170px;overflow-y:scroll;border:1px solid var(--line);background:var(--surface-2);padding:12px}
+  #scrollbox div{height:70px;font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--muted)}
+  input[type=text]{font-family:"IBM Plex Mono",monospace;font-size:15px;color:var(--ink);
+    background:var(--ground);border:1px solid var(--line);padding:11px 13px;width:100%}
+  input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .bar{height:5px;background:var(--surface-2);overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .12s linear}
+  @media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+  .phrase{font-family:"IBM Plex Mono",monospace;font-size:14px;background:var(--surface-2);
+    padding:8px 11px;border:1px solid var(--line);user-select:all}
+  .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  button{font-family:"IBM Plex Sans",sans-serif;font-size:14px;font-weight:600;padding:11px 20px;
+    border:1px solid var(--accent);background:var(--accent);color:var(--ground);cursor:pointer}
+  button[disabled]{opacity:.4;cursor:not-allowed}
+  button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+  .said{font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:var(--ok)}
+  pre{margin:0;background:var(--surface);border:1px solid var(--line);padding:14px;
+    font-family:"IBM Plex Mono",monospace;font-size:11.5px;line-height:1.5;max-height:300px;overflow:auto}
+  .field{display:flex;flex-direction:column;gap:7px}
+  label{font-family:"IBM Plex Mono",monospace;font-size:12px;letter-spacing:.06em;
+    text-transform:uppercase;color:var(--muted)}
+  footer{border-top:1px solid var(--line);padding-top:18px;font-size:13px;color:var(--muted)}
+</style>
+
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:12px">
+    <div class="eyebrow">Human input reference sample</div>
+    <h1>Input Sampler</h1>
+    <p class="lede">Three short tasks that record how your real mouse, scroll wheel and keyboard
+    behave. Takes about a minute.</p>
+  </header>
+
+  <div class="note"><b>Nothing is sent anywhere.</b> Everything runs in your browser and stays on
+  this page. No keystroke content is stored, only the timing between them. To share the result you
+  copy it yourself and paste it back.</div>
+
+  <section>
+    <h2>Task 1 of 3</h2>
+    <div class="task" id="t1" data-done="0">
+      <h3>Move your mouse<span class="tag" id="t1tag">0 / 300 samples</span></h3>
+      <p>Move the pointer around inside the box below. Vary it: slow drags, quick flicks, small
+      adjustments. Use whatever pointing device you normally use.</p>
+      <div id="pad">move here</div>
+      <div class="bar"><i id="t1bar"></i></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Task 2 of 3</h2>
+    <div class="task" id="t2" data-done="0">
+      <h3>Scroll<span class="tag" id="t2tag">0 / 25 events</span></h3>
+      <p>Scroll up and down inside this panel, the way you normally would.</p>
+      <div id="scrollbox"></div>
+      <div class="bar"><i id="t2bar"></i></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Task 3 of 3</h2>
+    <div class="task" id="t3" data-done="0">
+      <h3>Type this sentence<span class="tag" id="t3tag">0 / 35 keys</span></h3>
+      <p>Type it at your normal speed. Typos are fine, they are useful. Only the timing is recorded,
+      never what you typed.</p>
+      <div class="phrase">the quick brown fox jumps over the lazy dog</div>
+      <input type="text" id="typebox" placeholder="type the sentence here" autocomplete="off" spellcheck="false">
+      <div class="bar"><i id="t3bar"></i></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Send this back</h2>
+    <div class="field">
+      <label for="desc">Machine and pointing device</label>
+      <input type="text" id="desc" placeholder="e.g. Windows 11 laptop, external USB mouse — or MacBook trackpad" autocomplete="off">
+    </div>
+    <div class="actions">
+      <button id="copy" disabled>Copy result</button>
+      <span class="said" id="said">finish the three tasks first</span>
+    </div>
+    <pre id="json">waiting…</pre>
+  </section>
+
+  <footer>Collected for browser-automation research. Measures pointer event deltas, wheel
+  granularity and keystroke timing.</footer>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const NEED = { move: 300, wheel: 25, keys: 35 };
+  const mv = [], wh = [], kd = [], ku = [];
+  let done = { move: false, wheel: false, keys: false };
+
+  for (let i = 0; i < 14; i++) {
+    const d = document.createElement('div');
+    d.textContent = 'scroll region line ' + (i + 1);
+    $('scrollbox').appendChild(d);
+  }
+
+  const prog = (which, arr, bar, tag, unit) => {
+    const n = Math.min(arr.length, NEED[which]);
+    $(bar).style.width = (100 * n / NEED[which]) + '%';
+    $(tag).textContent = n + ' / ' + NEED[which] + ' ' + unit;
+    if (arr.length >= NEED[which] && !done[which]) {
+      done[which] = true;
+      $(bar).closest('.task').dataset.done = '1';
+      check();
+    }
+  };
+
+  $('pad').addEventListener('pointermove', e => {
+    if (mv.length >= NEED.move * 2) return;
+    let coal = 1;
+    try { if (e.getCoalescedEvents) coal = e.getCoalescedEvents().length; } catch (_) {}
+    mv.push({ t: +e.timeStamp.toFixed(3), x: e.clientX, y: e.clientY,
+              sx: e.screenX, sy: e.screenY, mx: e.movementX, my: e.movementY,
+              p: e.pressure, pt: e.pointerType, c: coal });
+    prog('move', mv, 't1bar', 't1tag', 'samples');
+  });
+
+  addEventListener('wheel', e => {
+    if (wh.length >= NEED.wheel * 3) return;
+    wh.push({ t: +e.timeStamp.toFixed(3), dy: e.deltaY, dx: e.deltaX,
+              dm: e.deltaMode, wdy: e.wheelDeltaY });
+    prog('wheel', wh, 't2bar', 't2tag', 'events');
+  }, { capture: true, passive: true });
+
+  $('typebox').addEventListener('keydown', e => {
+    if (e.key.length !== 1 && e.key !== 'Backspace') return;
+    kd.push({ t: +e.timeStamp.toFixed(3), c: e.code, r: e.repeat });
+    prog('keys', kd, 't3bar', 't3tag', 'keys');
+  });
+  $('typebox').addEventListener('keyup', e => {
+    if (e.key.length !== 1 && e.key !== 'Backspace') return;
+    ku.push({ t: +e.timeStamp.toFixed(3), c: e.code });
+  });
+
+  const build = () => {
+    // dwell: match each keyup to the most recent unmatched keydown of the same code
+    const pend = {}, dwell = [];
+    const all = kd.map(k => ({ ...k, k: 'd' })).concat(ku.map(k => ({ ...k, k: 'u' })))
+                  .sort((a, b) => a.t - b.t);
+    for (const e of all) {
+      if (e.k === 'd') (pend[e.c] = pend[e.c] || []).push(e.t);
+      else if (pend[e.c] && pend[e.c].length) dwell.push(+(e.t - pend[e.c].shift()).toFixed(3));
+    }
+    const iki = kd.slice(1).map((k, i) => +(k.t - kd[i].t).toFixed(3));
+
+    let zero = 0, dup = 0, run = 1, maxRun = 1, frac = 0;
+    const gaps = [];
+    for (let i = 1; i < mv.length; i++) {
+      if (mv[i].mx === 0 && mv[i].my === 0) zero++;
+      const same = mv[i].x === mv[i - 1].x && mv[i].y === mv[i - 1].y;
+      if (same) { dup++; run++; maxRun = Math.max(maxRun, run); } else run = 1;
+      gaps.push(+(mv[i].t - mv[i - 1].t).toFixed(3));
+    }
+    for (const m of mv) { if (!Number.isInteger(m.x) || !Number.isInteger(m.y)) frac++; }
+    const coalHist = {}; for (const m of mv) coalHist[m.c] = (coalHist[m.c] || 0) + 1;
+    const dxs = [...new Set(mv.map(m => m.sx - m.x))];
+    const dys = [...new Set(mv.map(m => m.sy - m.y))];
+
+    return {
+      schema: 'input-sampler/1',
+      collectedAt: new Date().toISOString(),
+      machine: $('desc').value.trim(),
+      env: {
+        userAgent: navigator.userAgent, platform: navigator.platform,
+        dpr: devicePixelRatio, innerW: innerWidth, innerH: innerHeight,
+        outerW: outerWidth, outerH: outerHeight,
+        windowScreenX: screenX, windowScreenY: screenY,
+        screenW: screen.width, screenH: screen.height,
+        maxTouchPoints: navigator.maxTouchPoints,
+      },
+      pointer: {
+        n: mv.length,
+        pointerTypes: [...new Set(mv.map(m => m.pt))],
+        zeroDelta: zero, zeroDeltaPct: +(100 * zero / Math.max(1, mv.length - 1)).toFixed(2),
+        duplicateCoord: dup, maxIdenticalRun: maxRun,
+        fractionalCoords: frac,
+        coalescedHistogram: coalHist,
+        screenMinusClientX: dxs, screenMinusClientY: dys,
+        pressures: [...new Set(mv.map(m => m.p))],
+        gapsSample: gaps.slice(0, 500),
+        raw: mv.slice(0, 500),
+      },
+      wheel: {
+        n: wh.length,
+        deltaModes: [...new Set(wh.map(w => w.dm))],
+        deltaYValues: [...new Set(wh.map(w => w.dy))].slice(0, 120),
+        allIntegral: wh.every(w => Number.isInteger(w.dy)),
+        multiplesOf100: wh.filter(w => w.dy && Math.abs(w.dy) % 100 === 0).length,
+        multiplesOf120: wh.filter(w => w.dy && Math.abs(w.dy) % 120 === 0).length,
+        raw: wh.slice(0, 200),
+      },
+      keyboard: { nDown: kd.length, dwellMs: dwell.slice(0, 200), ikiMs: iki.slice(0, 200) },
+    };
+  };
+
+  window.__counts = () => ({ move: mv.length, wheel: wh.length, keys: kd.length, done: done });
+  const check = () => {
+    if (!(done.move && done.wheel && done.keys)) return;
+    $('copy').disabled = false;
+    $('said').textContent = 'ready to copy';
+    render();
+  };
+  const render = () => { $('json').textContent = JSON.stringify(build(), null, 1); };
+  $('desc').addEventListener('input', () => { if (!$('copy').disabled) render(); });
+
+  $('copy').addEventListener('click', async () => {
+    render();
+    try { await navigator.clipboard.writeText($('json').textContent); $('said').textContent = 'Copied.'; }
+    catch (_) {
+      const r = document.createRange(); r.selectNodeContents($('json'));
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      $('said').textContent = 'Selected — press Ctrl/Cmd+C';
+    }
+  });
+})();
+</script>
