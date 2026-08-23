@@ -13,6 +13,8 @@ function toSample(j) {
     pointerCount: p.n,
     clientToScreenX: (p.raw || []).map(r => [r.x, r.sx]),
     coalescedHistogram: p.coalescedHistogram,
+    coalescedListsSeen: p.coalescedListsSeen,
+    coalescedOutOfOrder: p.coalescedOutOfOrder,
     fractionalCoords: p.fractionalCoords,
     zeroDeltaPct: p.zeroDeltaPct,
     maxIdenticalRun: p.maxIdenticalRun,
