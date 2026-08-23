@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>CloakBrowser research notes — input layer</title>
+<style>
+  @page { size: A4; margin: 20mm; }
+  * { box-sizing: border-box; }
+  html { font-size: 11pt; }
+  body { font-family: "Liberation Serif", Georgia, "Times New Roman", serif;
+         color: #000; line-height: 1.55; margin: 0; }
+  h1 { font-size: 17pt; font-weight: bold; margin: 0 0 2mm; }
+  .byline { font-size: 10pt; color: #333; margin: 0 0 8mm; }
+  h2 { font-size: 12.5pt; font-weight: bold; margin: 8mm 0 2mm; page-break-after: avoid; }
+  h3 { font-size: 11pt; font-weight: bold; margin: 5mm 0 1.5mm; page-break-after: avoid; }
+  p { margin: 0 0 3.5mm; orphans: 3; widows: 3; }
+  ul { margin: 0 0 3.5mm; padding-left: 7mm; }
+  li { margin: 0 0 1.5mm; }
+  code { font-family: "Liberation Mono", "Courier New", monospace; font-size: 10pt; }
+  table { border-collapse: collapse; margin: 3mm 0 5mm; font-size: 10pt; page-break-inside: avoid; }
+  th, td { border: 1px solid #999; padding: 1.5mm 3mm; text-align: left; }
+  th { font-weight: bold; }
+  td.n { font-family: "Liberation Mono", "Courier New", monospace; font-size: 9.5pt; white-space: nowrap; }
+  pre { font-family: "Liberation Mono", "Courier New", monospace; font-size: 9pt;
+        line-height: 1.45; margin: 3mm 0; white-space: pre-wrap; page-break-inside: avoid;
+        background: #f2f2f2; padding: 3mm; border: 1px solid #ccc; }
+  .lead { border-left: 3px solid #000; padding-left: 4mm; margin: 4mm 0 6mm; }
+  .lead p { margin-bottom: 2.5mm; }
+</style></head><body>
+
+<h1>CloakBrowser research notes: the input layer</h1>
+<p class="byline">Taka Matsusaka &nbsp;|&nbsp; 21 August 2026 &nbsp;|&nbsp; build v151.0.7922.108.2</p>
+
+<div class="lead">
+<p><b>I found a leak.</b> CloakBrowser invents fake data for one browser API and gets the order
+wrong. Four lines of JavaScript catch it.</p>
+<p>It fires on 100 percent of mouse events, in every configuration I tested. It works with the
+humanize option turned off, which is the default. It works headless and headed. It needs no
+threshold and no reference data.</p>
+</div>
+
+<h2>1. The leak</h2>
+
+<h3>What the API does</h3>
+
+<p>When a mouse moves quickly, it sends the computer more positions than the screen can show. The
+browser merges several positions into one event. A web page can ask for the merged positions by
+calling <code>getCoalescedEvents()</code> on a mouse event.</p>
+
+<p>Real browsers return those positions in time order. Oldest first, newest last.</p>
+
+<h3>What CloakBrowser does</h3>
+
+<p>It returns the newest position first, then jumps backwards to the oldest, then counts forward.
+Here is one real list taken from CloakBrowser, with the timestamps in milliseconds:</p>
+
+<pre>the event itself   t = 764.1
+
+list[0]            t = 764.1     &lt;-- newest, but placed first
+list[1]            t = 752.1     &lt;-- jumps back to oldest
+list[2]            t = 756.1
+list[3]            t = 760.1</pre>
+
+<p>The list is not in time order. It goes newest, oldest, then forward.</p>
+
+<h3>Why this proves the events are fake</h3>
+
+<p>Chromium's own source code for mouse events contains this comment:</p>
+
+<pre>// Assume that time stamps of coalesced events are in ascending order.</pre>
+
+<p>The browser engine depends on that being true. It uses the assumption to work out which sample is
+the oldest. So a list that is not in ascending order did not come from the engine. Something else
+built it.</p>
+
+<h3>The detection code</h3>
+
+<pre>addEventListener('pointermove', function (e) {
+  var list = e.getCoalescedEvents();
+  for (var i = 1; i &lt; list.length; i++) {
+    if (list[i].timeStamp &lt; list[i - 1].timeStamp) {
+      // Not in time order. These events were not produced by the browser.
+      flagAsAutomated();
+      return;
+    }
+  }
+}, true);</pre>
+
+<p>No timing statistics. No comparison against a database of real users. The page reads two numbers
+that the browser itself must keep in order, and checks whether they are.</p>
+
+<h3>How reliable it is</h3>
+
+<table>
+<tr><th></th><th>result</th></tr>
+<tr><td>mouse events that fail the check</td><td class="n">100%</td></tr>
+<tr><td>CloakBrowser configurations tested</td><td class="n">10 of 10 detected</td></tr>
+<tr><td>works with humanize turned off</td><td class="n">yes</td></tr>
+<tr><td>works headless and headed</td><td class="n">yes</td></tr>
+<tr><td>false positives on stock Chromium</td><td class="n">0 of 4 runs</td></tr>
+<tr><td>false positives on real human sessions</td><td class="n">0 of 3 sessions</td></tr>
+</table>
+
+<h2>2. How I found it</h2>
+
+<p>I was reading the humanize source code, which is the Python layer that produces human-like mouse
+movement. One setting says mouse events are sent in bursts of 3 to 5. I then measured what a web
+page sees, and the coalesced count was always 3, 4 or 5, never 1 or 2. That looked like the Python
+layer showing through.</p>
+
+<p>It was not. The same thing happens with humanize turned off, so the Python layer is not
+responsible. The compiled browser is.</p>
+
+<p>To confirm, I moved the mouse along an identical path in stock Chromium and in CloakBrowser, with
+humanize off in both. Stock Chromium reported a count of 1 for every event. CloakBrowser reported
+the pattern 3:28, 4:23, 5:9. I then repeated the whole test four times faster. CloakBrowser returned
+exactly the same pattern, 3:28, 4:23, 5:9.</p>
+
+<p>That result is the important one. Real merging depends on how many mouse positions arrive between
+two screen refreshes, so it must change when the speed changes. A pattern that does not move when
+the speed is four times higher is not being measured. It is being invented.</p>
+
+<p>Once I knew the data was invented, I looked at what was inside it, and found the ordering
+mistake.</p>
+
+<h2>3. A second leak, in the window position</h2>
+
+<p>CloakBrowser reports that its window sits 50 to 70 pixels from the left edge of the screen. But
+every mouse event reports a screen position identical to the position inside the page, as if the
+window were pressed against the edge. Both cannot be true.</p>
+
+<p>This one needed care. My first version of the check simply subtracted one number from the other.
+Then a reference session arrived from a machine using 125 percent browser zoom, and the check would
+have wrongly accused that real person by 65 to 110 pixels.</p>
+
+<p>The relationship is not a subtraction. Fitting the real data gives a straight line:</p>
+
+<pre>screenX = 1.25 * clientX + windowScreenX        R squared = 1.000000</pre>
+
+<p>The slope is the browser zoom level. Only at 100 percent zoom does the difference look like a
+fixed number. The check now fits the line and compares where it starts against the reported window
+position, so zoom no longer matters.</p>
+
+<table>
+<tr><th>session</th><th>slope</th><th>line starts at</th><th>window says</th><th>difference</th></tr>
+<tr><td>real, mouse, 100% zoom</td><td class="n">1.000</td><td class="n">476.0</td><td class="n">469</td><td class="n">7.0</td></tr>
+<tr><td>real, trackpad, 125% zoom</td><td class="n">1.250</td><td class="n">0.0</td><td class="n">0</td><td class="n">0.0</td></tr>
+<tr><td>real, zoomed</td><td class="n">1.250</td><td class="n">-0.0</td><td class="n">0</td><td class="n">0.0</td></tr>
+<tr><td>stock Chromium</td><td class="n">1.000</td><td class="n">16.0</td><td class="n">0</td><td class="n">16.0</td></tr>
+<tr><td>CloakBrowser</td><td class="n">1.000</td><td class="n">0.0</td><td class="n">69</td><td class="n">69.0</td></tr>
+</table>
+
+<p>Real browsers land between 0 and 16 pixels apart. That spread is the window border. CloakBrowser
+lands between 52 and 69. The allowed tolerance sits in the gap between them.</p>
+
+<p>This check only works when the window is not against the edge of the screen, so it fires on 6 of
+10 configurations rather than all 10.</p>
+
+<h2>4. Smaller findings in the humanize layer</h2>
+
+<p>These need statistics rather than a yes or no answer, so they are weaker. I include them because
+they all point the same way.</p>
+
+<table>
+<tr><th></th><th>CloakBrowser</th><th>real people</th></tr>
+<tr><td>mouse events with no movement</td><td class="n">19.4%</td><td class="n">2.6%</td></tr>
+<tr><td>longest run of identical positions</td><td class="n">9</td><td class="n">2</td></tr>
+<tr><td>median key hold time</td><td class="n">32 ms</td><td class="n">88, 95, 103 ms</td></tr>
+<tr><td>scroll wheel step</td><td class="n">random 20-40</td><td class="n">exactly 100 (mouse)</td></tr>
+</table>
+
+<p>Only one of forty-five CloakBrowser key holds falls inside the range of real people. The repeated
+positions happen because the movement code draws a curve, takes a fixed number of samples along it,
+and rounds each to a whole pixel. When the curve advances less than one pixel, the same position is
+sent again. Nine identical positions in a row is not something a mouse does.</p>
+
+<p>One more, which only applies if the operator changes a setting. CloakBrowser always reports a
+display scale of 1, and whole-pixel positions are correct at that scale. If an operator sets a scale
+of 1.25 to look more like a normal Windows laptop, the positions stay whole pixels. At 1.25 and at 2
+it produced zero fractional positions out of 168 and 178 movements. The real machines produced 94.6
+and 100 percent fractional. Trying to look more realistic makes it easier to detect.</p>
+
+<h2>5. Predictions I got wrong</h2>
+
+<p>I made five predictions from reading their source code. Three were wrong, and I want to record why,
+because two of them would have become false accusations.</p>
+
+<p><b>Typing speed.</b> The code picks a delay at random from a flat range, and no human types that
+way, so I expected the timing to look flat. It does not. Measured, it is skewed towards longer gaps,
+which is the human shape. The reason is that the delay in the code is not the delay that arrives.
+Each keystroke passes through a protocol round trip and an operating system sleep, and that changes
+the shape on the way out.</p>
+
+<p><b>Mouse pressure.</b> The protocol call has a pressure setting that nothing fills in, so I
+expected pressure to always read zero. Measured, it reads 0 while moving and 0.5 while a button is
+held, exactly like a real mouse.</p>
+
+<p><b>Whole-pixel positions.</b> I expected these to be a leak on their own. They are only a leak
+when the display scale is not 1, as described above.</p>
+
+<p>The lesson I am taking forward is that source code tells you what the authors intended, not what
+the page receives.</p>
+
+<h2>6. The detector</h2>
+
+<p>Seven checks in plain JavaScript, no libraries. Each check states what data it needs, and reports
+"not enough data" instead of guessing. Three are contradictions, which means two values that a real
+browser cannot disagree on. Three are statistical. One is weak and could be removed.</p>
+
+<table>
+<tr><th>check</th><th>type</th><th>fired on CloakBrowser</th></tr>
+<tr><td class="n">coalesced-order</td><td>contradiction</td><td class="n">10 / 10</td></tr>
+<tr><td class="n">coalesced-floor</td><td>statistical</td><td class="n">10 / 10</td></tr>
+<tr><td class="n">key-dwell</td><td>statistical</td><td class="n">9 / 10</td></tr>
+<tr><td class="n">screen-offset</td><td>contradiction</td><td class="n">6 / 10</td></tr>
+<tr><td class="n">stationary-repeat</td><td>statistical</td><td class="n">6 / 10</td></tr>
+<tr><td class="n">integer-lock</td><td>contradiction</td><td>only if scaling is set</td></tr>
+<tr><td class="n">wheel-granularity</td><td>weak</td><td class="n">4 / 10</td></tr>
+</table>
+
+<p>Tested across ten CloakBrowser runs covering headed and headless, humanize on and off, and
+different fingerprint seeds. All ten were detected. Across four stock Chromium runs, no
+contradiction check fired once. All three real human sessions passed all seven checks.</p>
+
+<p>One result is worth stating clearly. Humanize is not what gets CloakBrowser caught. With humanize
+off, three checks still fire and the verdict is the same. Turning humanize on adds two more signals.
+The feature that exists to defeat behavioural detection makes the browser easier to detect, not
+harder.</p>
+
+<h2>7. What I have not verified</h2>
+
+<p>I am relying on Chromium's source comment to say that real Chrome orders these events correctly.
+I have not measured it directly. Stock Chromium cannot be used as the control, because
+protocol-driven mouse events never merge there, so the list is always empty. I have added this
+capture to the collection page, and one more session from a real machine closes it.</p>
+
+<p>Three smaller gaps. All my reference sessions appear to come from the same Windows machine, so a
+second machine and ideally a Mac would be better. A second monitor is untested, and it is my main
+remaining worry for the window position check. And the key hold check fires on ordinary automation
+as well, which is correct but means it is not proof of this product specifically.</p>
+
+<h2>Files</h2>
+
+<pre>research/
+  detector/detect.js          the seven checks, no dependencies
+  detector/replay.js          replay a recorded session through the same logic
+  detector/livetest.py        drive a browser and evaluate it live
+  detector/validate.py        the ten-run matrix and the stock controls
+  behavior/recorder.html      raw event capture page
+  behavior/compare.py         real versus CloakBrowser, side by side
+  collect/input-sampler.html  the page used to collect real human sessions
+  runs/behavior/              recorded event streams</pre>
+
+<p style="font-size:10pt">Every figure above is measured on build v151.0.7922.108.2, against three
+real human sessions and stock Chromium 151 controls.</p>
+
+</body></html>

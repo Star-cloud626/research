@@ -150,10 +150,30 @@
     }
   };
 
+  let coalLists = 0, coalBad = 0, coalParentLast = 0, coalSpacing = [], coalSample = null;
   $('pad').addEventListener('pointermove', e => {
     if (mv.length >= NEED.move * 2) return;
     let coal = 1;
-    try { if (e.getCoalescedEvents) coal = e.getCoalescedEvents().length; } catch (_) {}
+    try {
+      if (e.getCoalescedEvents) {
+        const list = e.getCoalescedEvents();
+        coal = list.length;
+        if (coal > 1) {
+          coalLists++;
+          let ascending = true;
+          for (let i = 1; i < coal; i++)
+            if (list[i].timeStamp < list[i - 1].timeStamp) { ascending = false; break; }
+          if (!ascending) coalBad++;
+          const lastEv = list[coal - 1];
+          if (lastEv.timeStamp === e.timeStamp) coalParentLast++;
+          for (let i = 1; i < coal && coalSpacing.length < 900; i++)
+            coalSpacing.push(+(list[i].timeStamp - list[i - 1].timeStamp).toFixed(3));
+          if (!coalSample && coal >= 3)
+            coalSample = { parent: { t: +e.timeStamp.toFixed(3), x: e.clientX, y: e.clientY },
+              list: [...list].map(c => ({ t: +c.timeStamp.toFixed(3), x: c.clientX, y: c.clientY })) };
+        }
+      }
+    } catch (_) {}
     mv.push({ t: +e.timeStamp.toFixed(3), x: e.clientX, y: e.clientY,
               sx: e.screenX, sy: e.screenY, mx: e.movementX, my: e.movementY,
               p: e.pressure, pt: e.pointerType, c: coal });
@@ -220,6 +240,11 @@
         duplicateCoord: dup, maxIdenticalRun: maxRun,
         fractionalCoords: frac,
         coalescedHistogram: coalHist,
+        coalescedListsSeen: coalLists,
+        coalescedOutOfOrder: coalBad,
+        coalescedParentIsLast: coalParentLast,
+        coalescedSpacingMs: coalSpacing.slice(0, 400),
+        coalescedExample: coalSample,
         screenMinusClientX: dxs, screenMinusClientY: dys,
         pressures: [...new Set(mv.map(m => m.p))],
         gapsSample: gaps.slice(0, 500),

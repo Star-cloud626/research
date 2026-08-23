@@ -73,6 +73,28 @@
       },
     },
 
+    // --- contradiction: coalesced samples must run oldest to newest ---
+    {
+      id: 'coalesced-order',
+      kind: 'contradiction',
+      why: 'getCoalescedEvents() returns the intermediate samples in ascending ' +
+           'timestamp order. Chromium relies on this internally: pointer_event.cc ' +
+           'states "Assume that time stamps of coalesced events are in ascending ' +
+           'order." A list that is not ascending was not produced by the engine ' +
+           'input pipeline.',
+      run: function (s) {
+        var tot = s.coalescedListsSeen || 0;
+        if (tot < 8) return { status: 'insufficient', note: tot + ' multi-sample lists, need 8' };
+        var bad = s.coalescedOutOfOrder || 0;
+        var pct = 100 * bad / tot;
+        return {
+          status: bad > 0 ? 'fail' : 'pass',
+          detail: bad + ' of ' + tot + ' coalesced lists not in ascending order (' +
+                  pct.toFixed(0) + '%)',
+        };
+      },
+    },
+
     // --- contradiction: fractional scaling cannot yield whole-pixel input ---
     {
       id: 'integer-lock',
@@ -182,11 +204,23 @@
     target = target || document;
     var mv = [], wheel = [], down = {}, dwell = [], last = null;
     var zero = 0, dup = 0, run = 1, maxRun = 1, frac = 0, coal = {};
+    var coalLists = 0, coalBad = 0;
 
     function onPointer(e) {
       if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
       var n = 1;
-      try { if (e.getCoalescedEvents) n = e.getCoalescedEvents().length; } catch (_) {}
+      try {
+        if (e.getCoalescedEvents) {
+          var list = e.getCoalescedEvents();
+          n = list.length;
+          if (n > 1) {
+            coalLists++;
+            for (var i = 1; i < n; i++) {
+              if (list[i].timeStamp < list[i - 1].timeStamp) { coalBad++; break; }
+            }
+          }
+        }
+      } catch (_) {}
       coal[n] = (coal[n] || 0) + 1;
       if (!Number.isInteger(e.clientX) || !Number.isInteger(e.clientY)) frac++;
       if (last) {
@@ -223,6 +257,8 @@
           pointerCount: n,
           clientToScreenX: mv,
           coalescedHistogram: coal,
+          coalescedListsSeen: coalLists,
+          coalescedOutOfOrder: coalBad,
           fractionalCoords: frac,
           zeroDeltaPct: n > 1 ? 100 * zero / (n - 1) : 0,
           maxIdenticalRun: maxRun,
