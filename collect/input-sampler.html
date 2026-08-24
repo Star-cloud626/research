@@ -150,6 +150,27 @@
     }
   };
 
+  // Event Timing causality: a handler cannot start before its own event.
+  let etN = 0, etBad = 0, etWorst = 0, etByType = {}, etSamples = [];
+  try {
+    new PerformanceObserver(l => {
+      l.getEntries().forEach(en => {
+        if (etN >= 5000) return;
+        etN++;
+        const gap = en.startTime - en.processingStart;
+        if (gap > 0.05) {
+          etBad++;
+          if (gap > etWorst) etWorst = gap;
+          etByType[en.name] = (etByType[en.name] || 0) + 1;
+          if (etSamples.length < 15) etSamples.push({
+            name: en.name, startTime: +en.startTime.toFixed(2),
+            processingStart: +en.processingStart.toFixed(2), earlyByMs: +gap.toFixed(2)
+          });
+        }
+      });
+    }).observe({ type: 'event', buffered: true, durationThreshold: 0 });
+  } catch (_) {}
+
   let coalLists = 0, coalBad = 0, coalParentLast = 0, coalSpacing = [], coalSample = null;
   $('pad').addEventListener('pointermove', e => {
     if (mv.length >= NEED.move * 2) return;
@@ -260,6 +281,11 @@
         raw: wh.slice(0, 200),
       },
       keyboard: { nDown: kd.length, dwellMs: dwell.slice(0, 200), ikiMs: iki.slice(0, 200) },
+      eventTiming: {
+        entries: etN, inverted: etBad,
+        invertedPct: etN ? +(100 * etBad / etN).toFixed(2) : 0,
+        worstEarlyMs: +etWorst.toFixed(2), byType: etByType, samples: etSamples,
+      },
     };
   };
 

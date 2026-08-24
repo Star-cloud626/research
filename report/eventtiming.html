@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>CloakBrowser research notes — event timing</title>
+<style>
+  @page { size: A4; margin: 20mm; }
+  * { box-sizing: border-box; }
+  html { font-size: 11pt; }
+  body { font-family: "Liberation Serif", Georgia, "Times New Roman", serif;
+         color: #000; line-height: 1.55; margin: 0; }
+  h1 { font-size: 17pt; font-weight: bold; margin: 0 0 2mm; }
+  .byline { font-size: 10pt; color: #333; margin: 0 0 8mm; }
+  h2 { font-size: 12.5pt; font-weight: bold; margin: 8mm 0 2mm; page-break-after: avoid; }
+  h3 { font-size: 11pt; font-weight: bold; margin: 5mm 0 1.5mm; page-break-after: avoid; }
+  p { margin: 0 0 3.5mm; orphans: 3; widows: 3; }
+  ul { margin: 0 0 3.5mm; padding-left: 7mm; }
+  li { margin: 0 0 1.5mm; }
+  code { font-family: "Liberation Mono", "Courier New", monospace; font-size: 10pt; }
+  table { border-collapse: collapse; margin: 3mm 0 5mm; font-size: 10pt; page-break-inside: avoid; }
+  th, td { border: 1px solid #999; padding: 1.5mm 3mm; text-align: left; }
+  th { font-weight: bold; }
+  td.n { font-family: "Liberation Mono", "Courier New", monospace; font-size: 9.5pt; white-space: nowrap; }
+  pre { font-family: "Liberation Mono", "Courier New", monospace; font-size: 9pt;
+        line-height: 1.45; margin: 3mm 0; white-space: pre-wrap; page-break-inside: avoid;
+        background: #f2f2f2; padding: 3mm; border: 1px solid #ccc; }
+  .lead { border-left: 3px solid #000; padding-left: 4mm; margin: 4mm 0 6mm; }
+  .lead p { margin-bottom: 2.5mm; }
+</style></head><body>
+
+<h1>CloakBrowser research notes: event timing</h1>
+<p class="byline">Taka Matsusaka &nbsp;|&nbsp; 24 August 2026 &nbsp;|&nbsp; build v151.0.7922.108.2</p>
+
+<div class="lead">
+<p><b>A second, independent leak.</b> CloakBrowser reports input events whose handler started
+running <i>before the event itself happened</i>. That is not possible on a real browser.</p>
+<p>Stock Chromium, driven by the identical script, produced zero such events across 1176
+measurements. CloakBrowser produced them in every configuration tested, at rates between 8 and
+49 percent, with humanize both on and off.</p>
+</div>
+
+<h2>1. What the browser measures</h2>
+
+<p>Browsers expose an Event Timing API so that sites can find slow input handling. For every input
+event it records three marks on the same clock:</p>
+
+<table>
+<tr><th>mark</th><th>meaning</th></tr>
+<tr><td class="n">startTime</td><td>when the event happened</td></tr>
+<tr><td class="n">processingStart</td><td>when the page's handler began running</td></tr>
+<tr><td class="n">processingEnd</td><td>when the handler finished</td></tr>
+</table>
+
+<p>These must run in order. A handler cannot begin before the event that triggered it exists. Both
+marks come from the same clock, so rounding cannot reverse them either.</p>
+
+<h2>2. What CloakBrowser reports</h2>
+
+<p>It reports events where the second mark comes before the first. A real example from its own
+output:</p>
+
+<pre>keydown
+  startTime        = 1563.70
+  processingStart  = 1561.10
+
+The handler ran 2.60 milliseconds before the key was pressed.</pre>
+
+<p>Across the runs in this document the inversions ranged from 0.1 to 2.7 milliseconds. The event
+types affected most were <code>keydown</code>, <code>keypress</code> and <code>keyup</code>,
+followed by the pointer button events.</p>
+
+<h2>3. Why it happens</h2>
+
+<p>This is the same shape as the first leak I reported. CloakBrowser rewrites the timestamp on input
+events so that typing and mouse timing look human. It does not rewrite the processing marks, which
+still come from the real clock at the moment the handler actually ran.</p>
+
+<p>When the rewritten event time lands later than the real handler time, the order inverts. The two
+values were never reconciled with each other.</p>
+
+<p>The pattern is worth naming, because it is where I would keep looking. A real browser gets these
+relationships for free, because both numbers describe the same real sequence of events. A browser
+that fabricates one of them has to remember to adjust everything derived from it, and this one did
+not.</p>
+
+<h2>4. Measurements</h2>
+
+<p>Both browsers were driven by the identical script: the same mouse path, the same clicks, the same
+typed text, the same waits. The only variable is the browser.</p>
+
+<table>
+<tr><th>browser</th><th>mode</th><th>events</th><th>inverted</th><th>rate</th><th>worst</th></tr>
+<tr><td>Stock Chromium</td><td>headed, 3 runs</td><td class="n">709</td><td class="n">0</td><td class="n">0%</td><td class="n">–</td></tr>
+<tr><td>Stock Chromium</td><td>headless, 3 runs</td><td class="n">467</td><td class="n">0</td><td class="n">0%</td><td class="n">–</td></tr>
+<tr><td>CloakBrowser</td><td>headed, humanize off</td><td class="n">142</td><td class="n">16</td><td class="n">11.3%</td><td class="n">2.1 ms</td></tr>
+<tr><td>CloakBrowser</td><td>headed, humanize off</td><td class="n">331</td><td class="n">129</td><td class="n">39.0%</td><td class="n">2.7 ms</td></tr>
+<tr><td>CloakBrowser</td><td>headed, humanize on</td><td class="n">93</td><td class="n">17</td><td class="n">18.3%</td><td class="n">1.6 ms</td></tr>
+<tr><td>CloakBrowser</td><td>headed, humanize on</td><td class="n">281</td><td class="n">84</td><td class="n">29.9%</td><td class="n">2.3 ms</td></tr>
+<tr><td>CloakBrowser</td><td>headless, humanize off</td><td class="n">123</td><td class="n">60</td><td class="n">48.8%</td><td class="n">2.7 ms</td></tr>
+<tr><td>CloakBrowser</td><td>headless, humanize off</td><td class="n">115</td><td class="n">47</td><td class="n">40.9%</td><td class="n">2.6 ms</td></tr>
+<tr><td>CloakBrowser</td><td>headless, humanize on</td><td class="n">52</td><td class="n">4</td><td class="n">7.7%</td><td class="n">0.7 ms</td></tr>
+<tr><td>CloakBrowser</td><td>headless, humanize on</td><td class="n">27</td><td class="n">2</td><td>too few events</td><td class="n">–</td></tr>
+</table>
+
+<p>Seven of the eight CloakBrowser runs were flagged. The eighth collected only 27 events, below the
+30 the detector requires before it will give a verdict, so it correctly returned "not enough data"
+rather than guessing. It had already recorded two inversions at that point.</p>
+
+<p>Stock Chromium was flagged zero times out of six runs, across 1176 events.</p>
+
+<h2>5. How this compares to the first leak</h2>
+
+<p>It is weaker in one way and stronger in another, and both are worth stating plainly.</p>
+
+<p><b>Weaker:</b> it does not fire on every event. Rates ran from 8 to 49 percent, so a detector
+needs to observe a few dozen events rather than a single mouse movement. That means a short visit
+may produce no verdict.</p>
+
+<p><b>Stronger:</b> the control is cleaner. For the first leak, stock Chromium could not serve as a
+control at all, because protocol-driven mouse events never merge there, so the comparison had to
+come from real human sessions. Here stock Chromium works as a direct control: identical driving
+script, 0 percent against 31 percent. The difference is the browser, and nothing else.</p>
+
+<p>The two are independent. They involve different APIs and different underlying mistakes, so a fix
+for one would not close the other. Used together they cover each other's weak spots, since the first
+fires immediately on any mouse movement and this one accumulates across a session.</p>
+
+<h2>6. What I have not verified</h2>
+
+<p>My control is stock Chromium, which is a real browser engine but was driven by automation rather
+than by a person. I have no measurement yet from a real human session, and that is the gap that
+matters. Real hardware could in principle produce occasional very small inversions that automation
+does not, which is exactly why the detector carries the 0.05 millisecond ignore band.</p>
+
+<p>I have added this measurement to the collection page used for the earlier work, so one more
+session from a real machine closes it. Until then the false positive claim rests on 1176 events from
+a genuine engine, not on human data.</p>
+
+<p>Two smaller gaps. I have not tested other Chromium-based browsers such as Edge, Brave or Opera,
+which share the engine but not the build. And I have not tested whether the rate changes under heavy
+page load, where real handler scheduling becomes less predictable.</p>
+
+</body></html>

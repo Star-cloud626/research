@@ -1,0 +1,224 @@
+<title>Event Causality</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  :root{
+    --ground:#f4f6f8; --surface:#fff; --surface-2:#eef1f5;
+    --ink:#14171d; --muted:#656c7c; --line:#d7dce4;
+    --accent:#a8501f;
+    --ok:#2c6349; --ok-soft:#dcebe3; --ok-line:#8fc0a9;
+    --bad:#9c2020; --bad-soft:#f7e0e0; --bad-line:#d69090;
+  }
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+    --ground:#0e1116; --surface:#161b23; --surface-2:#1d232d;
+    --ink:#e4e8ef; --muted:#98a1b1; --line:#2a323d; --accent:#e2905c;
+    --ok:#6cbf95; --ok-soft:#16261f; --ok-line:#2f5a45;
+    --bad:#e88b8b; --bad-soft:#2b1717; --bad-line:#6b3232;
+  }}
+  :root[data-theme="dark"]{
+    --ground:#0e1116; --surface:#161b23; --surface-2:#1d232d;
+    --ink:#e4e8ef; --muted:#98a1b1; --line:#2a323d; --accent:#e2905c;
+    --ok:#6cbf95; --ok-soft:#16261f; --ok-line:#2f5a45;
+    --bad:#e88b8b; --bad-soft:#2b1717; --bad-line:#6b3232;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);
+    font-family:"IBM Plex Sans",system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.6}
+  .wrap{max-width:860px;margin:0 auto;padding:44px 22px 80px;display:flex;flex-direction:column;gap:26px}
+  .eyebrow{font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:500;
+    letter-spacing:.13em;text-transform:uppercase;color:var(--accent)}
+  h1{margin:0;font-size:clamp(27px,5vw,38px);font-weight:700;letter-spacing:-.02em;line-height:1.12}
+  .lede{margin:0;max-width:64ch;color:var(--muted);font-size:16px}
+
+  .verdict{border:2px solid var(--line);background:var(--surface);padding:22px 24px;
+    display:flex;flex-direction:column;gap:6px}
+  .verdict[data-s="ok"]{border-color:var(--ok-line);background:var(--ok-soft)}
+  .verdict[data-s="bad"]{border-color:var(--bad-line);background:var(--bad-soft)}
+  .vtitle{font-size:24px;font-weight:700;letter-spacing:-.01em;line-height:1.2}
+  .verdict[data-s="ok"] .vtitle{color:var(--ok)}
+  .verdict[data-s="bad"] .vtitle{color:var(--bad)}
+  .vsub{font-size:14px;color:var(--muted)}
+  .counts{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:8px;
+    font-family:"IBM Plex Mono",monospace;font-size:13px}
+  .counts b{font-weight:600;font-variant-numeric:tabular-nums}
+
+  .tasks{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+  .task{background:var(--surface);border:1px solid var(--line);padding:16px;
+    display:flex;flex-direction:column;gap:10px}
+  .task h3{margin:0;font-size:15px;font-weight:600}
+  .task p{margin:0;font-size:13.5px;color:var(--muted)}
+  #pad{height:96px;border:2px dashed var(--line);display:flex;align-items:center;
+    justify-content:center;cursor:crosshair;user-select:none;color:var(--muted);
+    font-family:"IBM Plex Mono",monospace;font-size:12px}
+  button{font-family:"IBM Plex Sans",sans-serif;font-size:14px;font-weight:600;padding:11px 18px;
+    border:1px solid var(--accent);background:var(--accent);color:var(--ground);cursor:pointer}
+  button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+  input[type=text]{font-family:"IBM Plex Mono",monospace;font-size:14px;color:var(--ink);
+    background:var(--ground);border:1px solid var(--line);padding:10px 12px;width:100%}
+  input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+  h2{margin:0;font-family:"IBM Plex Mono",monospace;font-size:12px;font-weight:600;
+    letter-spacing:.11em;text-transform:uppercase;color:var(--muted);
+    padding-bottom:8px;border-bottom:1px solid var(--line)}
+  section{display:flex;flex-direction:column;gap:12px}
+  table{border-collapse:collapse;width:100%;font-family:"IBM Plex Mono",monospace;font-size:12.5px}
+  th,td{border-bottom:1px solid var(--line);padding:6px 9px;text-align:left;white-space:nowrap}
+  th{color:var(--muted);font-weight:500;font-size:11px;letter-spacing:.05em;text-transform:uppercase}
+  td.num{font-variant-numeric:tabular-nums}
+  td.bad{color:var(--bad);font-weight:600}
+  .tblwrap{background:var(--surface);border:1px solid var(--line);overflow-x:auto}
+  .empty{padding:14px;color:var(--muted);font-family:"IBM Plex Mono",monospace;font-size:12.5px}
+
+  .exp{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);
+    padding:15px 17px;font-size:14px;color:var(--muted)}
+  .exp b{color:var(--ink)}
+  .exp p{margin:0 0 7px}
+  .exp p:last-child{margin:0}
+  pre{margin:8px 0 0;background:var(--surface-2);border:1px solid var(--line);padding:11px;
+    font-family:"IBM Plex Mono",monospace;font-size:11.5px;line-height:1.5;overflow-x:auto;color:var(--ink)}
+  footer{border-top:1px solid var(--line);padding-top:16px;font-size:13px;color:var(--muted)}
+</style>
+
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:11px">
+    <div class="eyebrow">Synthetic input check</div>
+    <h1>Event Causality</h1>
+    <p class="lede">Browsers record when each input event happened and when its handler started
+    running. The handler cannot start first. This page checks whether it ever does.</p>
+  </header>
+
+  <div class="verdict" id="verdict" data-s="wait">
+    <div class="vtitle" id="vtitle">Use the controls below</div>
+    <div class="vsub" id="vsub">No input measured yet. Type, click and move the pointer.</div>
+    <div class="counts">
+      <span>events measured <b id="cN">0</b></span>
+      <span>handler ran first <b id="cBad">0</b></span>
+      <span>rate <b id="cPct">–</b></span>
+      <span>worst <b id="cWorst">–</b></span>
+    </div>
+  </div>
+
+  <div class="tasks">
+    <div class="task">
+      <h3>Type</h3>
+      <p>Keystrokes produce the most events, and are where the effect shows up most.</p>
+      <input type="text" id="typebox" placeholder="type anything here" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="task">
+      <h3>Click</h3>
+      <p>Each press and release is recorded separately.</p>
+      <button id="btn">Click me a few times</button>
+    </div>
+    <div class="task">
+      <h3>Move</h3>
+      <p>Pointer entry and exit are recorded too.</p>
+      <div id="pad">move over this box</div>
+    </div>
+  </div>
+
+  <section>
+    <h2>Events whose handler started before the event</h2>
+    <div class="tblwrap" id="tblwrap">
+      <div class="empty" id="empty">none recorded yet</div>
+      <table id="tbl" style="display:none">
+        <thead><tr><th>event</th><th>event happened</th><th>handler started</th><th>started early by</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>What is being checked</h2>
+    <div class="exp">
+      <p><b>Three marks per event.</b> The browser records when the event occurred
+      (<code>startTime</code>), when the page's handler began (<code>processingStart</code>), and
+      when it finished. All three come from the same clock.</p>
+      <p><b>The rule.</b> A handler cannot begin before the event that triggered it. So
+      <code>startTime</code> must never be later than <code>processingStart</code>. Because both
+      marks share one clock, rounding cannot reverse them either.</p>
+      <p><b>Why a reversal matters.</b> If a browser rewrites event timestamps to disguise automated
+      input, but leaves the processing marks on the real clock, the two stop agreeing and the order
+      inverts. Reversals under 0.05ms are ignored here, so clock granularity alone can never produce
+      a verdict.</p>
+      <pre>new PerformanceObserver(function (list) {
+  list.getEntries().forEach(function (e) {
+    if (e.startTime - e.processingStart &gt; 0.05)
+      flagSyntheticInput();   // handler ran before its own event
+  });
+}).observe({ type: 'event', buffered: true, durationThreshold: 0 });</pre>
+    </div>
+  </section>
+
+  <footer>Runs entirely in your browser. Nothing is uploaded, stored, or sent anywhere.</footer>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var EPS = 0.05, MIN = 30, RATE = 0.02, MIN_BAD = 2;
+  var n = 0, bad = 0, worst = 0, rows = [], supported = true;
+
+  try {
+    new PerformanceObserver(function (list) {
+      list.getEntries().forEach(function (e) {
+        n++;
+        var gap = e.startTime - e.processingStart;
+        if (gap > EPS) {
+          bad++;
+          if (gap > worst) worst = gap;
+          rows.unshift({ name: e.name, start: e.startTime, pStart: e.processingStart, gap: gap });
+          if (rows.length > 12) rows.pop();
+        }
+      });
+      render();
+    }).observe({ type: 'event', buffered: true, durationThreshold: 0 });
+  } catch (err) { supported = false; }
+
+  function render() {
+    $('cN').textContent = n;
+    $('cBad').textContent = bad;
+    $('cPct').textContent = n ? (100 * bad / n).toFixed(1) + '%' : '–';
+    $('cWorst').textContent = worst ? worst.toFixed(2) + ' ms' : '–';
+
+    var v = $('verdict');
+    if (!supported) {
+      v.dataset.s = 'wait';
+      $('vtitle').textContent = 'This browser does not expose event timing';
+      $('vsub').textContent = 'The check needs the Event Timing API, which Chrome, Edge and Opera provide.';
+    } else if (n < MIN) {
+      v.dataset.s = 'wait';
+      $('vtitle').textContent = 'Collecting…';
+      $('vsub').textContent = n + ' of ' + MIN + ' events measured. Keep typing and clicking.';
+    } else if (bad >= MIN_BAD && bad / n > RATE) {
+      v.dataset.s = 'bad';
+      $('vtitle').textContent = 'Synthetic input detected';
+      $('vsub').textContent = bad + ' of ' + n + ' events had their handler start before the event ' +
+        'itself, by up to ' + worst.toFixed(2) + ' ms. A handler cannot run before its own event.';
+    } else {
+      v.dataset.s = 'ok';
+      $('vtitle').textContent = 'Real browser input';
+      $('vsub').textContent = bad === 0
+        ? 'All ' + n + ' events had their handler start at or after the event, as they must.'
+        : bad + ' of ' + n + ' events inverted, below the threshold for a verdict.';
+    }
+
+    if (!rows.length) return;
+    $('empty').style.display = 'none';
+    $('tbl').style.display = '';
+    var html = '';
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      html += '<tr><td>' + r.name + '</td>' +
+              '<td class="num">' + r.start.toFixed(2) + '</td>' +
+              '<td class="num bad">' + r.pStart.toFixed(2) + '</td>' +
+              '<td class="num bad">' + r.gap.toFixed(2) + ' ms</td></tr>';
+    }
+    $('tbody').innerHTML = html;
+  }
+
+  $('btn').addEventListener('click', function () {});
+  $('pad').addEventListener('pointermove', function () {});
+  render();
+})();
+</script>
