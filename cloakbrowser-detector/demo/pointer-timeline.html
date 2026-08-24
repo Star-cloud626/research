@@ -1,0 +1,211 @@
+<title>Pointer Timeline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+  :root{
+    --ground:#f4f6f8; --surface:#fff; --surface-2:#eef1f5;
+    --ink:#14171d; --muted:#656c7c; --line:#d7dce4;
+    --accent:#a8501f;
+    --ok:#2c6349; --ok-soft:#dcebe3; --ok-line:#8fc0a9;
+    --bad:#9c2020; --bad-soft:#f7e0e0; --bad-line:#d69090;
+  }
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+    --ground:#0e1116; --surface:#161b23; --surface-2:#1d232d;
+    --ink:#e4e8ef; --muted:#98a1b1; --line:#2a323d;
+    --accent:#e2905c;
+    --ok:#6cbf95; --ok-soft:#16261f; --ok-line:#2f5a45;
+    --bad:#e88b8b; --bad-soft:#2b1717; --bad-line:#6b3232;
+  }}
+  :root[data-theme="dark"]{
+    --ground:#0e1116; --surface:#161b23; --surface-2:#1d232d;
+    --ink:#e4e8ef; --muted:#98a1b1; --line:#2a323d;
+    --accent:#e2905c;
+    --ok:#6cbf95; --ok-soft:#16261f; --ok-line:#2f5a45;
+    --bad:#e88b8b; --bad-soft:#2b1717; --bad-line:#6b3232;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ground);color:var(--ink);
+    font-family:"IBM Plex Sans",system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.6}
+  .wrap{max-width:860px;margin:0 auto;padding:44px 22px 80px;display:flex;flex-direction:column;gap:26px}
+  .eyebrow{font-family:"IBM Plex Mono",monospace;font-size:11px;font-weight:500;
+    letter-spacing:.13em;text-transform:uppercase;color:var(--accent)}
+  h1{margin:0;font-size:clamp(27px,5vw,38px);font-weight:700;letter-spacing:-.02em;line-height:1.12}
+  .lede{margin:0;max-width:64ch;color:var(--muted);font-size:16px}
+
+  /* verdict banner */
+  .verdict{border:2px solid var(--line);background:var(--surface);padding:22px 24px;
+    display:flex;flex-direction:column;gap:6px}
+  .verdict[data-s="ok"]{border-color:var(--ok-line);background:var(--ok-soft)}
+  .verdict[data-s="bad"]{border-color:var(--bad-line);background:var(--bad-soft)}
+  .vtitle{font-size:24px;font-weight:700;letter-spacing:-.01em;line-height:1.2}
+  .verdict[data-s="ok"] .vtitle{color:var(--ok)}
+  .verdict[data-s="bad"] .vtitle{color:var(--bad)}
+  .vsub{font-size:14px;color:var(--muted)}
+  .counts{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:8px;
+    font-family:"IBM Plex Mono",monospace;font-size:13px}
+  .counts b{font-weight:600;font-variant-numeric:tabular-nums}
+
+  #pad{height:210px;border:2px dashed var(--line);background:var(--surface);
+    display:flex;align-items:center;justify-content:center;cursor:crosshair;user-select:none;
+    color:var(--muted);font-family:"IBM Plex Mono",monospace;font-size:13px;text-align:center;padding:16px}
+
+  h2{margin:0;font-family:"IBM Plex Mono",monospace;font-size:12px;font-weight:600;
+    letter-spacing:.11em;text-transform:uppercase;color:var(--muted);
+    padding-bottom:8px;border-bottom:1px solid var(--line)}
+  section{display:flex;flex-direction:column;gap:12px}
+
+  .group{background:var(--surface);border:1px solid var(--line);padding:14px 16px;
+    font-family:"IBM Plex Mono",monospace;font-size:12.5px;overflow-x:auto}
+  .group + .group{margin-top:-4px}
+  .ghead{color:var(--muted);margin-bottom:7px}
+  .row{display:flex;gap:14px;white-space:nowrap;padding:1px 0}
+  .row .lbl{color:var(--muted);min-width:5.5em}
+  .row .ts{min-width:7em;font-variant-numeric:tabular-nums}
+  .row .note{color:var(--bad);font-weight:500}
+  .row.good .note{color:var(--ok)}
+  .row.back .ts{color:var(--bad);font-weight:600}
+
+  .exp{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);
+    padding:15px 17px;font-size:14px;color:var(--muted)}
+  .exp b{color:var(--ink)}
+  .exp p{margin:0 0 7px}
+  .exp p:last-child{margin:0}
+  pre{margin:8px 0 0;background:var(--surface-2);border:1px solid var(--line);padding:11px;
+    font-family:"IBM Plex Mono",monospace;font-size:11.5px;line-height:1.5;overflow-x:auto;color:var(--ink)}
+  footer{border-top:1px solid var(--line);padding-top:16px;font-size:13px;color:var(--muted)}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:11px">
+    <div class="eyebrow">Synthetic input check</div>
+    <h1>Pointer Timeline</h1>
+    <p class="lede">Every browser groups fast mouse movements into batches and can hand the batch
+    back to the page. The samples inside must run oldest to newest. This page checks whether they
+    do.</p>
+  </header>
+
+  <div class="verdict" id="verdict" data-s="wait">
+    <div class="vtitle" id="vtitle">Move your mouse to begin</div>
+    <div class="vsub" id="vsub">Nothing measured yet. Move the pointer around the box below.</div>
+    <div class="counts">
+      <span>batches checked <b id="cSeen">0</b></span>
+      <span>running backwards <b id="cBad">0</b></span>
+      <span>failure rate <b id="cPct">–</b></span>
+    </div>
+  </div>
+
+  <div id="pad">move the mouse around in here</div>
+
+  <section>
+    <h2>Live evidence — most recent batches</h2>
+    <div id="evidence" class="group"><span class="ghead">waiting for a batch of two or more samples…</span></div>
+  </section>
+
+  <section>
+    <h2>What is being checked</h2>
+    <div class="exp">
+      <p><b>Why batches exist.</b> A mouse reports its position far more often than the screen
+      redraws, so the browser merges several positions into a single event and keeps the individual
+      samples attached to it.</p>
+      <p><b>The rule.</b> A real browser appends each sample as it arrives, so the timestamps can
+      only increase. The event's own timestamp is the newest, and sits last.</p>
+      <p><b>Why a backwards batch matters.</b> A browser cannot receive a later sample before an
+      earlier one. A batch whose timestamps decrease was not assembled from real hardware input, it
+      was constructed after the fact.</p>
+      <pre>addEventListener('pointermove', function (e) {
+  var s = e.getCoalescedEvents();
+  for (var i = 1; i &lt; s.length; i++)
+    if (s[i].timeStamp &lt; s[i - 1].timeStamp)
+      return flagSyntheticInput();
+}, true);</pre>
+    </div>
+  </section>
+
+  <footer>Runs entirely in your browser. Nothing is uploaded, stored, or sent anywhere.</footer>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var seen = 0, bad = 0, recent = [], MIN = 6, unsupported = false;
+
+  function analyse(list, parentTs) {
+    var samples = [], backwards = false;
+    for (var i = 0; i < list.length; i++)
+      samples.push({ t: Math.round(list[i].timeStamp * 10) / 10,
+                     x: Math.round(list[i].clientX) });
+    for (var j = 1; j < samples.length; j++)
+      if (samples[j].t < samples[j - 1].t) { backwards = true; break; }
+    return { parent: Math.round(parentTs * 10) / 10, samples: samples, backwards: backwards };
+  }
+
+  function onMove(e) {
+    var list;
+    try { list = e.getCoalescedEvents ? e.getCoalescedEvents() : null; }
+    catch (err) { list = null; }
+    if (!list) { unsupported = true; render(); return; }
+    if (list.length < 2) return;
+
+    var b = analyse(list, e.timeStamp);
+    seen++; if (b.backwards) bad++;
+    recent.unshift(b);
+    if (recent.length > 3) recent.pop();
+    render();
+  }
+
+  function render() {
+    $('cSeen').textContent = seen;
+    $('cBad').textContent = bad;
+    $('cPct').textContent = seen ? Math.round(100 * bad / seen) + '%' : '–';
+
+    var v = $('verdict');
+    if (unsupported) {
+      v.dataset.s = 'wait';
+      $('vtitle').textContent = 'This browser does not expose batched samples';
+      $('vsub').textContent = 'The check needs getCoalescedEvents(), which Chrome, Edge and Opera provide.';
+    } else if (seen < MIN) {
+      v.dataset.s = 'wait';
+      $('vtitle').textContent = 'Collecting…';
+      $('vsub').textContent = 'Keep moving the mouse. ' + seen + ' of ' + MIN +
+        ' batches collected. Faster movement produces batches sooner.';
+    } else if (bad === 0) {
+      v.dataset.s = 'ok';
+      $('vtitle').textContent = 'Real browser input';
+      $('vsub').textContent = 'All ' + seen + ' batches ran oldest to newest, which is what ' +
+        'hardware-driven input looks like.';
+    } else {
+      v.dataset.s = 'bad';
+      $('vtitle').textContent = 'Synthetic input detected';
+      $('vsub').textContent = bad + ' of ' + seen + ' batches had timestamps running backwards. ' +
+        'These samples were not assembled from real hardware input.';
+    }
+
+    var out = '';
+    for (var k = 0; k < recent.length; k++) {
+      var b = recent[k];
+      out += '<div class="ghead">event timestamp ' + b.parent +
+             (b.backwards ? '  —  batch runs backwards' : '  —  batch in order') + '</div>';
+      for (var i = 0; i < b.samples.length; i++) {
+        var s = b.samples[i], cls = 'row', note = '';
+        if (i > 0 && s.t < b.samples[i - 1].t) { cls += ' back'; note = 'time goes backwards'; }
+        if (s.t === b.parent) {
+          if (i === b.samples.length - 1) { cls += ' good'; note = 'the event itself, correctly last'; }
+          else if (i === 0) { cls += ' back'; note = 'the event itself, placed first'; }
+        }
+        out += '<div class="' + cls + '"><span class="lbl">sample[' + i + ']</span>' +
+               '<span class="ts">t = ' + s.t + '</span>' +
+               '<span class="ts">x = ' + s.x + '</span>' +
+               '<span class="note">' + note + '</span></div>';
+      }
+      if (k < recent.length - 1) out += '<div style="height:11px"></div>';
+    }
+    if (out) $('evidence').innerHTML = out;
+  }
+
+  // One listener at the window, in capture phase, so movement anywhere counts once.
+  addEventListener('pointermove', onMove, true);
+  render();
+})();
+</script>
